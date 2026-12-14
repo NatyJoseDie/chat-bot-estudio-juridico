@@ -1,9 +1,13 @@
 import { Router } from 'express';
-
-const router = Router();
-
 import { sendWhatsAppMessage } from '../services/whatsapp.service.js';
 import { processUserMessage } from '../controllers/bot.controller.js';
+import {
+  isChatwootConfigured,
+  getOrCreateConversationInChatwoot,
+  sendIncomingToChatwoot,
+} from '../services/chatwoot.service.js';
+
+const router = Router();
 
 // GET /webhook (Verificación de Meta)
 router.get('/', (req, res) => {
@@ -28,7 +32,6 @@ router.get('/', (req, res) => {
 
 // POST /webhook (Recepción de mensajes)
 router.post('/', async (req, res) => {
-  // 1. Responder 200 inmediatamente a Meta (evita reintentos innecesarios)
   res.status(200).send('EVENT_RECEIVED');
 
   const body = req.body;
@@ -42,30 +45,52 @@ router.post('/', async (req, res) => {
       for (const change of changes) {
         const value = change.value ?? {};
         const messages = value.messages ?? [];
+        const contacts = value.contacts ?? [];
+        const profileName = contacts[0]?.profile?.name || null;
 
         for (const message of messages) {
           const senderPhone = message.from;
 
-          // Solo procesar si es un mensaje de texto
+          // 1. Sincronizar con Chatwoot y verificar si atiende una abogada
+          let chatwootStatus = 'pending';
+          if (isChatwootConfigured()) {
+            try {
+              const cwConv = await getOrCreateConversationInChatwoot(senderPhone, profileName);
+              chatwootStatus = cwConv?.status || 'pending';
+
+              const textForCw =
+                message.type === 'text'
+                  ? message.text?.body ?? ''
+                  : `[Archivo multimedia recibido: ${message.type}]`;
+
+              await sendIncomingToChatwoot(cwConv.id, textForCw);
+            } catch (cwError) {
+              console.error(`⚠️ Error sincronizando con Chatwoot para ${senderPhone}:`, cwError.message);
+            }
+          }
+
+          // Si la conversación está abierta en Chatwoot, una humana está atendiendo -> silenciar bot
+          if (chatwootStatus === 'open') {
+            console.log(`🤫 Bot silenciado para ${senderPhone} (conversación abierta en Chatwoot)`);
+            continue;
+          }
+
+          // 2. Flujo normal del bot
           if (message.type === 'text') {
             const messageText = message.text?.body ?? '';
-
             console.log(`📩 Mensaje entrante de ${senderPhone}: "${messageText}"`);
 
             try {
-              // 2. Procesar el mensaje con el controlador del bot
-              //    Ahora recibe (teléfono, texto) para manejar estado por usuario
               const botReply = await processUserMessage(senderPhone, messageText);
-
-              // 3. Enviar la respuesta vía WhatsApp
-              await sendWhatsAppMessage(senderPhone, botReply);
+              if (botReply) {
+                await sendWhatsAppMessage(senderPhone, botReply);
+              }
             } catch (error) {
               console.error(`⚠️ Error al procesar el mensaje de ${senderPhone}:`, error);
             }
           } else {
-            // Manejar mensajes que no sean de texto (audios, imágenes, documentos, etc.)
             console.log(`📩 Mensaje multimedia (${message.type}) ignorado de ${senderPhone}`);
-            
+
             try {
               const botReply = `🤖 *Estudio Escobar & Asociados*\n\nPor el momento, mi asistente virtual solo puede comprender *mensajes de texto*.\n\nPor favor, escribí tu consulta usando texto para que pueda ayudarte.`;
               await sendWhatsAppMessage(senderPhone, botReply);
