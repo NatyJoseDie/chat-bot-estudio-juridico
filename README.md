@@ -1,5 +1,29 @@
 # ⚖️ Bot de WhatsApp - Estudio Jurídico Escobar & Asociados
 
+## Integración Supabase / WhatsApp Team Inbox
+
+1. Aplicar la migración:
+   ```bash
+   supabase db push
+   ```
+2. Configurar el secreto de servicio usado por las Edge Functions:
+   ```bash
+   supabase secrets set SUPABASE_SERVICE_ROLE_KEY="<service-role-key>"
+   ```
+3. Desplegar el webhook público de Meta:
+   ```bash
+   supabase functions deploy whatsapp-webhook --no-verify-jwt
+   ```
+4. Desplegar el envío de respuestas de agentes:
+   ```bash
+   supabase functions deploy send-whatsapp
+   ```
+5. En Meta, usar como URL de webhook:
+   `https://<project-ref>.supabase.co/functions/v1/whatsapp-webhook`.
+   El token debe coincidir con `whatsapp_canales.verify_token`.
+6. En Supabase Dashboard, crear un Database Webhook sobre `public.mensajes`
+   para `INSERT`, filtrado por `sender_type=eq.agent`, apuntando a `send-whatsapp`.
+
 Sistema automatizado de atención a clientes e integración de turnos para **Estudio Jurídico Escobar & Asociados**, desarrollado en Node.js, Express, Meta for Developers (WhatsApp Cloud API), Supabase y Google Calendar.
 
 ---
