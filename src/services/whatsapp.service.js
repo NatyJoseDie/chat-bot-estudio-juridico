@@ -1,6 +1,7 @@
 /**
  * Servicio para interactuar con la API de WhatsApp Cloud (Meta).
  */
+import { recordInboxMessage } from './supabaseInbox.service.js';
 
 /**
  * Envía un mensaje de texto a un número de WhatsApp.
@@ -60,6 +61,20 @@ export async function sendWhatsAppMessage(to, text) {
     }
 
     console.log(`✅ Mensaje enviado correctamente a ${to}`);
+
+    try {
+      await recordInboxMessage({
+        phoneNumber: to,
+        content: text,
+        direction: 'outgoing',
+        timestamp: new Date().toISOString(),
+        waMessageId: data.messages?.[0]?.id || null,
+        phoneNumberId: phoneId,
+      });
+    } catch (inboxError) {
+      console.error(`⚠️ Error registrando respuesta saliente en Supabase para ${to}:`, inboxError.message);
+    }
+
     return data;
   } catch (error) {
     console.error(`❌ Fallo al enviar mensaje a ${to}:`, error.message);

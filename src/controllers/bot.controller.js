@@ -11,7 +11,7 @@ import {
 
 import { sendCancellationEmail } from '../services/email.service.js';
 import { sendWhatsAppMessage } from '../services/whatsapp.service.js';
-import { handoffToHumanInChatwoot } from '../services/chatwoot.service.js';
+import { handoffToHumanInChatwoot } from '../services/services/chatwoot.service.js';
 
 // ============================================================
 // CONFIGURACIÓN DE ENLACES, TELÉFONOS Y DATOS DEL ESTUDIO

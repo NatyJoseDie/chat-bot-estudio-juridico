@@ -5,7 +5,8 @@ import {
   isChatwootConfigured,
   getOrCreateConversationInChatwoot,
   sendIncomingToChatwoot,
-} from '../services/chatwoot.service.js';
+} from '../services/services/chatwoot.service.js';
+import { recordInboxMessage } from '../services/supabaseInbox.service.js';
 
 const router = Router();
 
@@ -50,6 +51,26 @@ router.post('/', async (req, res) => {
 
         for (const message of messages) {
           const senderPhone = message.from;
+          const incomingContent =
+            message.type === 'text'
+              ? message.text?.body ?? ''
+              : `[Archivo multimedia recibido: ${message.type}]`;
+
+          try {
+            await recordInboxMessage({
+              phoneNumber: senderPhone,
+              name: profileName,
+              content: incomingContent,
+              direction: 'incoming',
+              timestamp: message.timestamp
+                ? new Date(Number(message.timestamp) * 1000).toISOString()
+                : new Date().toISOString(),
+              waMessageId: message.id,
+              phoneNumberId: value.metadata?.phone_number_id,
+            });
+          } catch (inboxError) {
+            console.error(`⚠️ Error registrando mensaje entrante en Supabase para ${senderPhone}:`, inboxError.message);
+          }
 
           // 1. Sincronizar con Chatwoot y verificar si atiende una abogada
           let chatwootStatus = 'pending';
