@@ -2,6 +2,18 @@ import { supabase } from '../config/supabase.js';
 
 const empresaCache = new Map();
 
+function normalizePhone(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+
+  // Meta uses 549... for Argentine mobile numbers, while some clients/conversation
+  // records use 54...; storing one format prevents duplicate conversations.
+  if (/^549(?:11|2[0-9]|3[0-9])/.test(digits)) {
+    return digits.replace(/^549/, '54');
+  }
+
+  return digits;
+}
+
 export async function resolveEmpresaId(phoneNumberId) {
   const envPhoneNumberId = process.env.WHATSAPP_PHONE_ID;
   const resolvedPhoneNumberId = phoneNumberId || envPhoneNumberId;
@@ -109,6 +121,7 @@ export async function recordInboxMessage({
   phoneNumberId = null,
 }) {
   if (!phoneNumber || !content) return null;
+  phoneNumber = normalizePhone(phoneNumber);
 
   const empresaId = await resolveEmpresaId(phoneNumberId);
   if (!empresaId) {

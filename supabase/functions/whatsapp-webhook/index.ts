@@ -6,7 +6,11 @@ const supabase = createClient(
 );
 
 function normalizePhone(value: string) {
-  return (value ?? "").replace(/\D/g, "");
+  const digits = (value ?? "").replace(/\D/g, "");
+  if (/^549(?:11|2[0-9]|3[0-9])/.test(digits)) {
+    return digits.replace(/^549/, "54");
+  }
+  return digits;
 }
 
 function describeMessage(message: any) {
