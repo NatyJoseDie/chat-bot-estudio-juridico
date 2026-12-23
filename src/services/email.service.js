@@ -494,3 +494,42 @@ export async function sendCancellationEmail(telefono, nombreCliente) {
   }
   return data;
 }
+
+export async function sendHandoffEmail({ conversationId, name, phone, reason, lastMessage }) {
+  const recipients = (process.env.HANDOFF_ALERT_EMAILS || process.env.STUDIO_EMAIL || '')
+    .split(',')
+    .map(email => email.trim())
+    .filter(Boolean);
+
+  if (!recipients.length) {
+    throw new Error('Falta HANDOFF_ALERT_EMAILS o STUDIO_EMAIL');
+  }
+
+  const panelUrl = (process.env.PANEL_BASE_URL || '').replace(/\/$/, '');
+  const panelLink = panelUrl
+    ? `${panelUrl}/conversaciones?id=${conversationId}`
+    : '';
+
+  const html = `
+    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2>Derivación a abogado</h2>
+      <p><strong>Nombre:</strong> ${name || phone}</p>
+      <p><strong>Teléfono:</strong> +${phone}</p>
+      <p><strong>Motivo:</strong> ${reason}</p>
+      <p><strong>Último mensaje:</strong> ${lastMessage || '(sin contenido)'}</p>
+      ${panelLink ? `<p><a href="${panelLink}">Abrir conversación en el panel</a></p>` : ''}
+    </div>
+  `;
+
+  const fromEmail = process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev';
+  const fromName = process.env.RESEND_FROM_NAME || 'Bot Estudio Escobar & Asociados';
+  const { data, error } = await resend.emails.send({
+    from: `${fromName} <${fromEmail}>`,
+    to: recipients,
+    subject: `🚨 Derivación a abogado - ${name || phone}`,
+    html,
+  });
+
+  if (error) throw new Error(`Resend error: ${error.message}`);
+  return data;
+}

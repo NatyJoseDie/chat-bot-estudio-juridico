@@ -12,6 +12,7 @@ import {
 import { sendCancellationEmail } from '../services/email.service.js';
 import { sendWhatsAppMessage } from '../services/whatsapp.service.js';
 import { handoffToHumanInChatwoot } from '../services/services/chatwoot.service.js';
+import { processHandoff } from '../services/handoff.service.js';
 
 // ============================================================
 // CONFIGURACIÓN DE ENLACES, TELÉFONOS Y DATOS DEL ESTUDIO
@@ -47,7 +48,11 @@ const LINK_GOOGLE_MAPS =
 // PROCESADOR PRINCIPAL
 // ============================================================
 export async function processUserMessage(phoneNumber, incomingText) {
-  const normalizedText = incomingText.trim().toLowerCase();
+  const normalizedText = incomingText
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
   const conversation = getOrCreateConversation(phoneNumber);
   const { state, tempData } = conversation;
 
@@ -58,6 +63,29 @@ export async function processUserMessage(phoneNumber, incomingText) {
     const avisoHorario = esFueraDeHorario();
     setConversationState(phoneNumber, 'MENU', { warnedOutOfHours: avisoHorario });
     return mensajeMenuPrincipal(avisoHorario);
+  }
+
+  const handoffRequested =
+    normalizedText === '3' ||
+    normalizedText.includes('hablar con un abogado') ||
+    /\basesor\b|\babogado\b|\babogada\b/.test(normalizedText);
+
+  if (handoffRequested) {
+    setConversationState(phoneNumber, 'HANDOFF_ABOGADO');
+    try {
+      await processHandoff({
+        phoneNumber,
+        reason: incomingText,
+        lastMessage: incomingText,
+        name: null,
+      });
+    } catch (error) {
+      console.error('⚠️ Error registrando el handoff en Supabase:', error.message);
+    }
+
+    return `✅ Tu consulta fue derivada a un abogado del estudio.\n\n` +
+      `Un miembro del equipo se va a contactar con vos a la brevedad dentro de nuestro horario de atención ` +
+      `(Lunes a Viernes de 09:00 a 18:00 hs).`;
   }
 
   // 2. ATAJOS DIRECTOS POR PALABRA CLAVE (solo si no está escribiendo su nombre)
