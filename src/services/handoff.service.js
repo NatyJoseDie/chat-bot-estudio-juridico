@@ -49,7 +49,7 @@ export async function processHandoff({
     .from('conversaciones')
     .update({
       bot_active: false,
-      status: 'sin_asignar',
+      status: 'unassigned',
       unread_count: unreadCount,
       temp_data: { ...tempData, handoff_reason: reason, handoff_notified_at: notifiedAt },
     })
