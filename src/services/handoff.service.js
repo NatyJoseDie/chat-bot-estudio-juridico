@@ -45,7 +45,7 @@ export async function processHandoff({
   const unreadCount = (Number(conversation.unread_count) || 0) + 1;
   const notifiedAt = new Date().toISOString();
 
-  const { error: updateError } = await supabase
+  const { data: updatedConversation, error: updateError, count } = await supabase
     .from('conversaciones')
     .update({
       bot_active: false,
@@ -53,9 +53,24 @@ export async function processHandoff({
       unread_count: unreadCount,
       temp_data: { ...tempData, handoff_reason: reason, handoff_notified_at: notifiedAt },
     })
-    .eq('id', conversation.id);
+    .eq('id', conversation.id)
+    .select('id', { count: 'exact' });
 
-  if (updateError) throw updateError;
+  if (updateError) {
+    console.error(
+      `⚠️ Error actualizando la conversación ${conversation.id} al derivar el handoff:`,
+      updateError.message
+    );
+    throw updateError;
+  }
+
+  if (count === 0 || !Array.isArray(updatedConversation) || updatedConversation.length === 0) {
+    const noMatchError = new Error(
+      `No se actualizó ninguna fila de conversaciones para el id ${conversation.id}`
+    );
+    console.error('⚠️', noMatchError.message);
+    throw noMatchError;
+  }
 
   const { error: activityError } = await supabase
     .from('registro_actividad')
